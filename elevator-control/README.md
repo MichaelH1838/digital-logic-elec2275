@@ -35,7 +35,8 @@ A 3-floor elevator controller designed as a finite state machine and run on a DE
 
 ```
 DA = A'B'D'E + A'B'CF'K + BDE + BCK + CE
-DB = A'B'F + B'C'F + B'D + CFK' + DF
+DB = A'B'F + B'C'F + B'D + CFK' + DF      <- original (has a bug, see update below)
+DB = B'F + B'D + CFK' + DF                <- corrected
 ```
 
 | DA | DB |
@@ -53,11 +54,46 @@ The next-state logic is packaged as a symbol and feeds a 7474 D flip-flop. The f
 ### Simulation
 ![Waveform](images/waveform.png)
 
-## Files
+## 2026 update: verified Verilog version
+
+I came back to this project and rewrote it in synthesizable Verilog with a self-checking testbench (in [`verilog/`](verilog/)). Checking the design against the full state table turned up three things to fix:
+
+1. **Bug in DB.** On floor 3 with the key on and a call from floor 2 (ABCDEFK = 1010011), the old DB equation gave floor 1 instead of floor 2. The terms `A'B'F + B'C'F` simplify to `B'F` once that row is fixed, so the corrected equation is also smaller. DA was already correct.
+2. **Typo in the state table.** One row (ABCDEFK = 0010000) said the elevator goes to floor 3 without the key. The equations were right on this row, so it was only a typo.
+3. **Display code.** The original `sevenSeg_floor.v` used `wait` statements, which simulate but can't be built into hardware. The new `seven_seg_floor.v` is plain combinational logic.
 
 | File | What it is |
 |---|---|
-| `sevenSeg_floor.v` | Verilog module that shows the current floor number on the seven-segment display |
+| `verilog/elevator_next_state.v` | Next-state logic (DA, DB) with the corrected equation |
+| `verilog/elevator_fsm.v` | 2-bit state register + emergency stop (holds the floor) + reset |
+| `verilog/seven_seg_floor.v` | Floor number to seven-segment (active-low) |
+| `verilog/elevator_top.v` | DE10-Lite top level: switches for buttons/key/e-stop, debounced KEY0 to step, HEX0 shows the floor |
+| `verilog/tb_elevator.v` | Testbench: checks all 108 defined next-state bits in the state table, then runs move / key / e-stop / reset sequences |
+| `verilog/state_table.mem` | The state table (with the typo fixed), read by the testbench |
+
+Run the testbench with [Icarus Verilog](https://steveicarus.github.io/iverilog/):
+
+```bash
+cd verilog
+iverilog -g2012 -o sim tb_elevator.v elevator_fsm.v elevator_next_state.v seven_seg_floor.v
+vvp sim
+```
+
+```
+State table: 108 next-state bits checked, 0 errors
+pass: reset starts on floor 1
+pass: inside button 2: floor 1 -> 2
+...
+ALL TESTS PASSED
+```
+
+With the original DB equation swapped back in, the testbench fails on exactly row 83 (ABCDEFK = 1010011).
+
+## Original 2024 files
+
+| File | What it is |
+|---|---|
+| `sevenSeg_floor.v` | Original seven-segment display module (uses `wait`, simulation only) |
 | `images/` | Schematics, state diagram, K-maps, and waveform from the project |
 
 > The original Quartus project files (.bdf schematics) for this design aren't included here, so the screenshots above document the design.
