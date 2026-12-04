@@ -1,0 +1,17 @@
+# Quartus build output
+db/
+incremental_db/
+simulation/
+output_files/*
+!output_files/overallAdder.bdf
+*.sof
+*.pof
+*.rpt
+*.summary
+*.smsg
+*.done
+*.qws
+*.jdi
+*.pin
+*.sld
+*.bak
